@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "pm2:start": "pm2 start ecosystem.config.js --env production",
+    "pm2:start": "pm2 start ecosystem.config.cjs --env production",
     "pm2:restart": "pm2 restart whatsapp-bulk-groups",
     "pm2:stop": "pm2 stop whatsapp-bulk-groups && pm2 delete whatsapp-bulk-groups",
     "pm2:list": "pm2 ls",
