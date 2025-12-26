@@ -1,0 +1,14 @@
+node_modules/
+npm-debug.log*
+yarn-error.log*
+.eslintcache
+.env
+.env.*
+sessions/
+sessions/**
+.DS_Store
+Thumbs.db
+coverage/
+logs/
+*.log
+# dist is intentionally tracked

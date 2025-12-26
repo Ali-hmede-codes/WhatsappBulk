@@ -1,0 +1,27 @@
+{
+  "name": "whatsapp-bulk-groups",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "pm2:start": "pm2 start ecosystem.config.js --env production",
+    "pm2:restart": "pm2 restart whatsapp-bulk-groups",
+    "pm2:stop": "pm2 stop whatsapp-bulk-groups && pm2 delete whatsapp-bulk-groups",
+    "pm2:list": "pm2 ls",
+    "pm2:logs": "pm2 logs whatsapp-bulk-groups"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc.9",
+    "express": "^4.21.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "@types/express": "^4.17.21",
+    "@types/qrcode": "^1.5.5",
+    "pm2": "^5.3.0"
+  }
+}

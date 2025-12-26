@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsApp Bulk Groups</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; margin: 0; padding: 24px; background: #0f172a; color: #e5e7eb; }
+    .card { max-width: 560px; margin: 0 auto; background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 20px; }
+    h1 { font-size: 20px; margin: 0 0 12px; }
+    .muted { color: #9ca3af; font-size: 14px; }
+    #qr { display: none; text-align: center; }
+    #qr img { width: 280px; height: 280px; border-radius: 8px; background: #fff; }
+    #form { display: none; }
+    label { display: block; margin-top: 12px; font-size: 14px; }
+    input[type="text"], input[type="number"] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #374151; background: #0b1220; color: #e5e7eb; }
+    button { margin-top: 16px; width: 100%; padding: 12px; border: none; border-radius: 8px; background: #22c55e; color: #06290f; font-weight: 700; cursor: pointer; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .stats { margin-top: 10px; font-size: 14px; color: #a1a1aa; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>WhatsApp Bulk Groups</h1>
+    <p class="muted">Scan QR to link. After auth, send message to your admin groups.</p>
+
+    <div id="qr">
+      <img id="qrimg" alt="QR" />
+      <div class="muted" style="margin-top:8px">Open WhatsApp → Linked devices → Link a device</div>
+    </div>
+
+    <div id="form">
+      <label>Message</label>
+      <input id="message" type="text" placeholder="Type your message" />
+      <div id="groups" style="margin-top:12px"></div>
+      <div class="row">
+        <div>
+          <label>Delay (ms)</label>
+          <input id="delay" type="number" value="250" />
+        </div>
+        <div>
+          <label>Jitter (ms)</label>
+          <input id="jitter" type="number" value="100" />
+        </div>
+      </div>
+      <button id="send">Send to Selected Groups</button>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+
+  <script>
+    const qrEl = document.getElementById('qr');
+    const qrImg = document.getElementById('qrimg');
+    const formEl = document.getElementById('form');
+    const statsEl = document.getElementById('stats');
+    const sendBtn = document.getElementById('send');
+    const msgEl = document.getElementById('message');
+    const delayEl = document.getElementById('delay');
+    const jitterEl = document.getElementById('jitter');
+    const groupsEl = document.getElementById('groups');
+    let currentGroups = [];
+
+    function renderGroups(items) {
+      const allId = 'selectAll';
+      const rows = items.map((g) => {
+        const safe = (g.subject || g.id);
+        const tag = g.isAdmin ? '<span style="color:#22c55e;font-weight:700">[ADMIN]</span>' : '<span style="color:#64748b">[MEMBER]</span>';
+        const announce = g.announce ? '<span class="muted">(announce-only)</span>' : '';
+        return `<label style="margin-top:8px"><input type="checkbox" class="gcb" data-id="${g.id}"> ${safe} ${tag} <span class="muted">(${g.count})</span> ${announce}</label>`;
+      }).join('');
+      groupsEl.innerHTML = `<label style="margin-top:8px"><input type="checkbox" id="${allId}"> Select All</label>` + rows;
+      const allCb = document.getElementById(allId);
+      allCb.addEventListener('change', () => {
+        document.querySelectorAll('.gcb').forEach((el) => { el.checked = allCb.checked; });
+      });
+    }
+    async function loadGroups() {
+      try {
+        const res = await fetch('/groups');
+        const data = await res.json();
+        if (res.ok) {
+          currentGroups = Array.isArray(data.groups) ? data.groups : [];
+          renderGroups(currentGroups);
+        } else {
+          statsEl.textContent = 'Failed to load groups';
+        }
+      } catch {
+        statsEl.textContent = 'Failed to load groups';
+      }
+    }
+
+    function showQR(image) {
+      qrImg.src = image;
+      qrEl.style.display = 'block';
+      formEl.style.display = 'none';
+    }
+    function showForm() {
+      qrEl.style.display = 'none';
+      formEl.style.display = 'block';
+    }
+
+    const ev = new EventSource('/events');
+    ev.addEventListener('status', (e) => {
+      const data = JSON.parse(e.data);
+      if (data.ready) {
+        showForm();
+        loadGroups();
+      } else if (data.qrImage) {
+        showQR(data.qrImage);
+      } else {
+        qrEl.style.display = 'block';
+        formEl.style.display = 'none';
+      }
+    });
+    ev.addEventListener('qr', (e) => {
+      const data = JSON.parse(e.data);
+      showQR(data.image);
+    });
+    ev.addEventListener('ready', () => {
+      showForm();
+      loadGroups();
+    });
+    ev.addEventListener('closed', () => {
+      qrImg.src = '';
+      qrEl.style.display = 'block';
+      formEl.style.display = 'none';
+    });
+    ev.addEventListener('progress', (e) => {
+      const { sent, total } = JSON.parse(e.data);
+      statsEl.textContent = `Sent ${sent}/${total}`;
+    });
+    ev.addEventListener('groups', (e) => {
+      const { count } = JSON.parse(e.data);
+      statsEl.textContent = `Groups: ${count}`;
+    });
+    ev.addEventListener('done', (e) => {
+      const { total } = JSON.parse(e.data);
+      statsEl.textContent = `Done. Total: ${total}`;
+    });
+
+    sendBtn.addEventListener('click', async () => {
+      const message = msgEl.value.trim();
+      const delayMs = Number(delayEl.value);
+      const jitterMs = Number(jitterEl.value);
+      const groupIds = Array.from(document.querySelectorAll('.gcb'))
+        .filter((el) => el.checked)
+        .map((el) => el.getAttribute('data-id'))
+        .filter(Boolean);
+      if (!message) {
+        statsEl.textContent = 'Message is required';
+        return;
+      }
+      if (!groupIds.length) {
+        statsEl.textContent = 'Select at least one group';
+        return;
+      }
+      const byId = new Map(currentGroups.map((g) => [g.id, g]));
+      const selectedInfo = groupIds.map((id) => byId.get(id)).filter(Boolean);
+      const allowed = selectedInfo.filter((g) => (g.announce ? g.isAdmin : true));
+      const blocked = selectedInfo.filter((g) => !(g.announce ? g.isAdmin : true));
+      const preview = `Will send to ${allowed.length} groups, skip ${blocked.length}. Continue?`;
+      const ok = window.confirm(preview);
+      if (!ok) {
+        statsEl.textContent = 'Cancelled by user';
+        return;
+      }
+      statsEl.textContent = 'Sending...';
+      try {
+        const res = await fetch('/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, delayMs, jitterMs, groupIds })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          statsEl.textContent = `Error: ${data.error}`;
+        } else {
+          const sent = Number(data.groups || 0);
+          const skipped = Number(data.skipped || 0);
+          statsEl.textContent = `Sent to ${sent} groups, skipped ${skipped}`;
+        }
+      } catch {
+        statsEl.textContent = 'Network error';
+      }
+    });
+  </script>
+  </body>
+  </html>
